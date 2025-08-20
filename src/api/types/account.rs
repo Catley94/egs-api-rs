@@ -18,7 +18,8 @@ pub struct AccountData {
     pub failed_login_attempts: i64,
     pub headless: bool,
     pub id: String,
-    pub last_display_name_change: String,
+    #[serde(default)]
+    pub last_display_name_change: Option<String>,  // <-- Make it optional,
     pub last_login: String,
     pub last_name: String,
     pub minor_expected: bool,
