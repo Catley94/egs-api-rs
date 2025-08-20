@@ -9,7 +9,8 @@ use chrono::{DateTime, Utc};
 pub struct AccountData {
     pub age_group: String,
     pub can_update_display_name: bool,
-    pub company: String,
+    #[serde(default)]
+    pub company: Option<String>,  // <-- Make it optional
     pub country: String,
     pub display_name: String,
     pub email: String,
