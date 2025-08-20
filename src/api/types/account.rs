@@ -19,7 +19,8 @@ pub struct AccountData {
     pub headless: bool,
     pub id: String,
     #[serde(default)]
-    pub last_display_name_change: Option<String>,  // <-- Make it optional,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_display_name_change: Option<String>,  // <-- Make it optional with skip_serializing_if
     pub last_login: String,
     pub last_name: String,
     pub minor_expected: bool,
