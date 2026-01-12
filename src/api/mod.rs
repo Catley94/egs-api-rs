@@ -23,46 +23,54 @@ pub mod egs;
 /// Session Handling
 pub mod login;
 
+use reqwest::cookie::Jar;
+use std::sync::Arc;
+
 #[derive(Default, Debug, Clone)]
 pub(crate) struct EpicAPI {
     client: Client,
     pub(crate) user_data: UserData,
+    pub(crate) cookie_jar: Arc<Jar>,
 }
 
 impl EpicAPI {
     pub fn new() -> Self {
-        let client = EpicAPI::build_client().build().unwrap();
+        let cookie_jar = Arc::new(Jar::default());
+        let client = EpicAPI::build_client(cookie_jar.clone()).build().unwrap();
         EpicAPI {
             client,
             user_data: Default::default(),
+            cookie_jar,
         }
     }
 
-    fn build_client() -> ClientBuilder {
+    fn build_client(cookie_jar: Arc<Jar>) -> ClientBuilder {
         let mut headers = HeaderMap::new();
         headers.insert(
             "User-Agent",
-            "UELauncher/17.0.1-37584233+++Portal+Release-Live Windows/10.0.19043.1.0.64bit"
-                .parse()
-                .unwrap(),
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36".parse().unwrap(),
         );
-        headers.insert(
-            "X-Epic-Correlation-ID",
-            "UE4-c176f7154c2cda1061cc43ab52598e2b-93AFB486488A22FDF70486BD1D883628-BFCD88F649E997BA203FF69F07CE578C".parse().unwrap()
-        );
+        headers.insert("Origin", "https://www.fab.com".parse().unwrap());
+        headers.insert("Referer", "https://www.fab.com/".parse().unwrap());
+        headers.insert("Sec-Fetch-Dest", "empty".parse().unwrap());
+        headers.insert("Sec-Fetch-Mode", "cors".parse().unwrap());
+        headers.insert("Sec-Fetch-Site", "same-origin".parse().unwrap());
+        // Remove Correlation ID as it might flag us as automation
+        // headers.insert(
+        //     "X-Epic-Correlation-ID",
+        //     "UE4-c176f7154c2cda1061cc43ab52598e2b-93AFB486488A22FDF70486BD1D883628-BFCD88F649E997BA203FF69F07CE578C".parse().unwrap()
+        // );
         reqwest::Client::builder()
             .default_headers(headers)
-            .cookie_store(true)
+            .cookie_provider(cookie_jar)
     }
 
     fn authorized_get_client(&self, url: Url) -> RequestBuilder {
-        let client = EpicAPI::build_client().build().unwrap();
-        self.set_authorization_header(client.get(url))
+        self.set_authorization_header(self.client.get(url))
     }
 
     fn authorized_post_client(&self, url: Url) -> RequestBuilder {
-        let client = EpicAPI::build_client().build().unwrap();
-        self.set_authorization_header(client.post(url))
+        self.set_authorization_header(self.client.post(url))
     }
 
     fn set_authorization_header(&self, rb: RequestBuilder) -> RequestBuilder {
@@ -81,6 +89,4 @@ impl EpicAPI {
             ),
         )
     }
-
-    
 }

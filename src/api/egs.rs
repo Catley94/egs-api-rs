@@ -120,7 +120,9 @@ impl EpicAPI {
                     queries.push(format!("{}={}", query.name, query.value));
                 }
                 let url = format!("{}?{}", manifest.uri, queries.join("&"));
-                let client = EpicAPI::build_client().build().unwrap();
+                let client = EpicAPI::build_client(self.cookie_jar.clone())
+                    .build()
+                    .unwrap();
                 match client.get(Url::from_str(&url).unwrap()).send().await {
                     Ok(response) => {
                         if response.status() == reqwest::StatusCode::OK {

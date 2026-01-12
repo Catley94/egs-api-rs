@@ -1,10 +1,10 @@
-use std::str::FromStr;
-use log::{error, info, warn};
-use reqwest::Response;
-use url::Url;
-use crate::api::EpicAPI;
 use crate::api::error::EpicAPIError;
 use crate::api::types::account::UserData;
+use crate::api::EpicAPI;
+use log::{error, info, warn};
+use reqwest::Response;
+use std::str::FromStr;
+use url::Url;
 
 impl EpicAPI {
     pub async fn start_session(
@@ -91,7 +91,9 @@ impl EpicAPI {
     pub async fn invalidate_sesion(&mut self) -> bool {
         if let Some(access_token) = &self.user_data.access_token {
             let url = format!("https://account-public-service-prod03.ol.epicgames.com/account/api/oauth/sessions/kill/{}", access_token);
-            let client = EpicAPI::build_client().build().unwrap();
+            let client = EpicAPI::build_client(self.cookie_jar.clone())
+                .build()
+                .unwrap();
             match client.delete(Url::from_str(&url).unwrap()).send().await {
                 Ok(_) => {
                     info!("Session invalidated");

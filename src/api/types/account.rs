@@ -9,7 +9,8 @@ use chrono::{DateTime, Utc};
 pub struct AccountData {
     pub age_group: String,
     pub can_update_display_name: bool,
-    pub company: String,
+    #[serde(default)]
+    pub company: Option<String>,  // <-- Make it optional
     pub country: String,
     pub display_name: String,
     pub email: String,
@@ -17,7 +18,9 @@ pub struct AccountData {
     pub failed_login_attempts: i64,
     pub headless: bool,
     pub id: String,
-    pub last_display_name_change: String,
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_display_name_change: Option<String>,  // <-- Make it optional with skip_serializing_if
     pub last_login: String,
     pub last_name: String,
     pub minor_expected: bool,

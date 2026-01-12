@@ -4,6 +4,7 @@ use crate::api::types::fab_asset_manifest::DownloadInfo;
 use crate::api::types::fab_library::FabLibrary;
 use crate::api::EpicAPI;
 use log::{debug, error, warn};
+use reqwest::cookie::CookieStore;
 use std::borrow::BorrowMut;
 use std::str::FromStr;
 use url::Url;
@@ -17,8 +18,65 @@ impl EpicAPI {
         platform: Option<&str>,
     ) -> Result<Vec<DownloadInfo>, EpicAPIError> {
         let url = format!("https://www.fab.com/e/artifacts/{}/manifest", artifact_id);
-        match self
-            .authorized_post_client(Url::parse(&url).unwrap())
+        let parsed_url = Url::parse(&url).unwrap();
+
+        // Check if we have a CSRF cookie
+        let has_csrf = self
+            .cookie_jar
+            .cookies(&parsed_url)
+            .map(|vals| {
+                let s = vals.to_str().unwrap_or("");
+                s.contains("XSRF-TOKEN") || s.contains("csrftoken")
+            })
+            .unwrap_or(false);
+
+        // Warm-up if missing
+        if !has_csrf {
+            println!(
+                "test_debug: Missing CSRF cookie. Forcing warm-up via GET https://www.fab.com"
+            );
+            let _ = self
+                .authorized_get_client(Url::parse("https://www.fab.com").unwrap())
+                .send()
+                .await;
+        }
+
+        // Debug: Check cookies
+        if let Some(cookies) = self.cookie_jar.cookies(&parsed_url) {
+            println!("test_debug: Cookies for {}: {:?}", url, cookies.to_str());
+        } else {
+            println!("test_debug: No cookies for {}", url);
+        }
+
+        let mut rb = self.authorized_post_client(parsed_url.clone());
+
+        // Try to inject CSRF token if present
+        if let Some(cookies_val) = self.cookie_jar.cookies(&parsed_url) {
+            if let Ok(cookies_str) = cookies_val.to_str() {
+                for cookie in cookies_str.split(';') {
+                    let parts: Vec<&str> = cookie.trim().split('=').collect();
+                    if parts.len() == 2 {
+                        let name = parts[0];
+                        let value = parts[1];
+                        if name == "XSRF-TOKEN" {
+                            println!("test_debug: Found XSRF-TOKEN, adding header X-XSRF-TOKEN");
+                            // decode if needed (value might be raw or encoded, simple replace for % if basic)
+                            // or just send as is for now as urlencoding is not avail
+                            let decoded = value
+                                .replace("%3D", "=")
+                                .replace("%2F", "/")
+                                .replace("%2B", "+");
+                            rb = rb.header("X-XSRF-TOKEN", decoded);
+                        } else if name == "csrftoken" {
+                            println!("test_debug: Found csrftoken, adding header X-CSRFToken");
+                            rb = rb.header("X-CSRFToken", value);
+                        }
+                    }
+                }
+            }
+        }
+
+        match rb
             .json(&serde_json::json!({
                 "item_id": asset_id,
                 "namespace": namespace,
@@ -75,7 +133,9 @@ impl EpicAPI {
                     error!("Expired signature");
                     Err(EpicAPIError::Unknown)
                 } else {
-                    let client = EpicAPI::build_client().build().unwrap();
+                    let client = EpicAPI::build_client(self.cookie_jar.clone())
+                        .build()
+                        .unwrap();
                     match client
                         .get(Url::from_str(&point.manifest_url).unwrap())
                         .send()
